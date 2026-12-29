@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>경품 추첨</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f4f6f9;font-family:-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif;color:#1f2933}
+  .wrap{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+  h1{font-size:22px;margin:8px 0 6px}
+  .intro{color:#52606d;font-size:14px;margin:0 0 18px;white-space:pre-line}
+  .card{background:#fff;border-radius:14px;padding:18px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .q{font-weight:700;font-size:15px;margin-bottom:10px}
+  .req{color:#d64545;margin-left:2px}
+  .opt{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid #d9e2ec;border-radius:10px;margin-bottom:8px;font-size:15px}
+  .opt input{width:18px;height:18px;margin:0}
+  input[type=text],input[type=tel],textarea{width:100%;font-size:16px;padding:12px;border:1px solid #cbd2d9;border-radius:10px;font-family:inherit}
+  textarea{min-height:90px;resize:vertical}
+  .consent{background:#1e1f20;color:#e8eaed;border-radius:12px;padding:16px;font-size:14px;line-height:1.65;margin-bottom:12px}
+  .consent h3{font-size:16px;margin:0 0 12px}
+  .consent p{margin:0 0 12px;white-space:pre-line}
+  .consent table{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}
+  .consent th,.consent td{text-align:left;vertical-align:top;padding:10px 6px;border-bottom:1px solid #5f6368}
+  .consent th{font-weight:700}
+  .consent{word-break:keep-all}
+  .consent th:first-child,.consent td:first-child{white-space:nowrap}
+  button{width:100%;font-size:17px;font-weight:700;padding:15px;border:0;border-radius:12px;background:#2563eb;color:#fff}
+  button:disabled{background:#9fb3c8}
+  .err{color:#d64545;font-size:14px;margin:8px 0 0;min-height:18px}
+  .result{text-align:center;padding:34px 18px}
+  .result .big{font-size:56px;margin-bottom:8px}
+  .result .msg{font-size:18px;line-height:1.6;white-space:pre-line;font-weight:600}
+  .win{border:3px solid #f59e0b}
+  .small{font-size:13px;color:#52606d;text-align:center;margin-top:18px}
+  .small a{color:#2563eb;text-decoration:underline}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="loading" class="small">불러오는 중...</div>
+
+  <div id="formView" class="hide">
+    <h1 id="title"></h1>
+    <p class="intro" id="intro"></p>
+
+    <div class="card">
+      <div class="q">1. 구분<span class="req">*</span></div>
+      <div id="roles"></div>
+    </div>
+
+    <div class="card">
+      <div class="q">2. 이름<span class="req">*</span></div>
+      <input type="text" id="name" maxlength="30" autocomplete="name">
+    </div>
+
+    <div class="card">
+      <div class="q">3. 개인정보 활용 동의<span class="req">*</span></div>
+      <div class="consent" id="consentText"></div>
+      <label class="opt"><input type="radio" name="consent" value="동의"> 동의</label>
+      <label class="opt"><input type="radio" name="consent" value="동의 안 함"> 동의 안 함</label>
+    </div>
+
+    <div class="card">
+      <div class="q">4. 전화번호<span class="req">*</span></div>
+      <input type="tel" id="phone" inputmode="numeric" placeholder="010-0000-0000" maxlength="13" autocomplete="tel">
+    </div>
+
+    <div class="card">
+      <div class="q">5. 기타 의견 (하시고 싶은 말씀)</div>
+      <textarea id="opinion" maxlength="500"></textarea>
+    </div>
+
+    <button id="submitBtn">제출하고 결과 확인</button>
+    <div class="err" id="err"></div>
+    <div class="small"><a href="#" id="lookupLink">이미 참여하셨나요? 결과 다시 확인</a></div>
+  </div>
+
+  <div id="resultView" class="hide">
+    <div class="card result" id="resultCard">
+      <div class="big" id="resultIcon"></div>
+      <div class="msg" id="resultMsg"></div>
+    </div>
+  </div>
+
+  <div id="lookupView" class="hide">
+    <h1>결과 다시 확인</h1>
+    <div class="card">
+      <div class="q">이름</div>
+      <input type="text" id="lkName" maxlength="30">
+      <div class="q" style="margin-top:14px">전화번호</div>
+      <input type="tel" id="lkPhone" inputmode="numeric" placeholder="010-0000-0000" maxlength="13">
+    </div>
+    <button id="lkBtn">확인</button>
+    <div class="err" id="lkErr"></div>
+    <div class="small"><a href="#" id="backLink">돌아가기</a></div>
+  </div>
+</div>
+
+<script>
+// Apps Script 웹 앱 주소 (배포 관리에서 복사한 /exec 주소)
+const API_URL = 'https://script.google.com/macros/s/AKfycbw_WsbPDTTRn8mwOl1lqvceYq9XMqzYJrTQJIsnChEGGSv-DW-HdkTrkAljitTKiYgr/exec';
+
+function apiGet(action){
+  return fetch(API_URL + '?action=' + encodeURIComponent(action)).then(function(r){ return r.json(); });
+}
+function apiPost(payload){
+  return fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  }).then(function(r){ return r.json(); });
+}
+const $ = id => document.getElementById(id);
+function renderConsent(text){
+  const box=$('consentText'); box.textContent='';
+  String(text||'').replace(/\r/g,'').split(/\n\s*\n/).forEach(function(block){
+    block=block.trim(); if(!block) return;
+    const lines=block.split('\n');
+    if(/^##\s/.test(block)){ const h=document.createElement('h3'); h.textContent=block.replace(/^##\s*/,''); box.appendChild(h); return; }
+    if(lines.every(function(l){return l.trim().charAt(0)==='|';})){
+      const t=document.createElement('table');
+      lines.forEach(function(l,i){
+        const tr=document.createElement('tr');
+        l.trim().replace(/^\||\|$/g,'').split('|').forEach(function(cell){
+          const c=document.createElement(i===0?'th':'td'); c.textContent=cell.trim(); tr.appendChild(c);
+        });
+        t.appendChild(tr);
+      });
+      box.appendChild(t); return;
+    }
+    const p=document.createElement('p'); p.textContent=block; box.appendChild(p);
+  });
+}
+
+function show(v){['loading','formView','resultView','lookupView'].forEach(x=>$(x).classList.toggle('hide',x!==v));window.scrollTo(0,0);}
+function fmtPhone(el){
+  let d=el.value.replace(/\D/g,'').slice(0,11);
+  if(d.length>7) d=d.replace(/(\d{3})(\d{3,4})(\d{4})/,'$1-$2-$3');
+  else if(d.length>3) d=d.replace(/(\d{3})(\d+)/,'$1-$2');
+  el.value=d;
+}
+function showResult(r){
+  $('resultCard').classList.toggle('win', !!r.win);
+  $('resultIcon').textContent = r.win ? '🎉' : '🙂';
+  $('resultMsg').textContent = r.msg;
+  show('resultView');
+}
+
+apiGet('config').then(function(c){
+  $('title').textContent=c.title;
+  $('intro').textContent=c.intro;
+  renderConsent(c.consentText);
+  const box=$('roles');
+  c.roles.forEach(function(r){
+    const l=document.createElement('label'); l.className='opt';
+    const i=document.createElement('input'); i.type='radio'; i.name='role'; i.value=r;
+    l.appendChild(i); l.appendChild(document.createTextNode(' '+r)); box.appendChild(l);
+  });
+  if(!c.open){ $('formView').innerHTML='<div class="card result"><div class="msg">접수가 마감되었습니다.</div></div>'; }
+  show('formView');
+}).catch(function(){ $('loading').textContent='불러오지 못했습니다. 새로고침 해 주세요.'; });
+
+$('phone').addEventListener('input',function(){fmtPhone(this)});
+$('lkPhone').addEventListener('input',function(){fmtPhone(this)});
+
+$('submitBtn').addEventListener('click',function(){
+  const role=(document.querySelector('input[name=role]:checked')||{}).value;
+  const consent=(document.querySelector('input[name=consent]:checked')||{}).value;
+  const name=$('name').value.trim(), phone=$('phone').value.trim();
+  const err=$('err'); err.textContent='';
+  if(!role) return err.textContent='구분을 선택해 주세요.';
+  if(!name) return err.textContent='이름을 입력해 주세요.';
+  if(!consent) return err.textContent='개인정보 활용 동의 여부를 선택해 주세요.';
+  if(consent!=='동의') return err.textContent='개인정보 활용에 동의하셔야 추첨에 참여할 수 있습니다.';
+  if(!/^01[016789]\d{7,8}$/.test(phone.replace(/\D/g,''))) return err.textContent='전화번호를 올바르게 입력해 주세요.';
+  const btn=this; btn.disabled=true; btn.textContent='처리 중...';
+  apiPost({action:'submit', data:{role:role,name:name,consent:consent,phone:phone,opinion:$('opinion').value}})
+    .then(function(r){
+      btn.disabled=false; btn.textContent='제출하고 결과 확인';
+      if(r.ok) showResult(r); else err.textContent=r.msg;
+    })
+    .catch(function(){
+      btn.disabled=false; btn.textContent='제출하고 결과 확인';
+      err.textContent='일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요. (이미 제출하셨다면 아래 결과 다시 확인을 이용하세요)';
+    });
+});
+
+$('lookupLink').addEventListener('click',function(e){e.preventDefault();show('lookupView');});
+$('backLink').addEventListener('click',function(e){e.preventDefault();show('formView');});
+$('lkBtn').addEventListener('click',function(){
+  const btn=this; $('lkErr').textContent=''; btn.disabled=true;
+  apiPost({action:'lookup', name:$('lkName').value, phone:$('lkPhone').value})
+    .then(function(r){ btn.disabled=false; if(r.found) showResult(r); else $('lkErr').textContent=r.msg; })
+    .catch(function(){ btn.disabled=false; $('lkErr').textContent='일시적인 오류가 발생했습니다.'; });
+});
+</script>
+</body>
+</html>
